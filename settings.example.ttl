@@ -5,11 +5,6 @@
 
 # Opsis reads its settings from the endpoint, not from a file beside the page.
 # Load this into your store, under any graph, and reload the browser.
-#
-# Every rule is a condition and an address. cfg:uriPrefix and cfg:fileExtension
-# are the conditions, cfg:template the address, and rdfs:label names the target
-# on the link. The longest matching prefix wins and, between equal prefixes, the
-# rule naming an extension.
 
 <https://example.org/opsis/settings>
     a cfg:Configuration ;
@@ -39,7 +34,15 @@
     cfg:pinnedClasses (
         <http://purl.org/ontology/bibo/Book>
         <https://schema.org/BlogPosting>
-    ) .
+    ) ;
+
+    # Whether a class includes the instances of its subclasses. Leave it out, or
+    # say true, and it does. Say false for a graph that should open with direct
+    # instances only. A viewer who switches it keeps their choice in the browser.
+    cfg:includeSubclasses true ;
+
+    # Specific setting for users using an affordances layer. When `true`, a ⋮ appears beside each IRI, for a menu of actions offered by an endpoint.
+    cfg:affordances false .
 
 # Placeholders, filled from the matched IRI:
 #

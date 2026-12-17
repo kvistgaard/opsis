@@ -53,19 +53,12 @@ There are two ways to browse a large store with Opsis.
 
 #### Opsis alone, on some of the named graphs
 
-Add the named graphs you want to browse to the link, separated by spaces (`%20`):
-
-```
-index.html?endpoint=https://cordis.europa.eu/datalab/sparql&graphs=http://data.europa.eu/s66/graph/projects
-```
-
+Add the named graphs you want to browse to the link, separated by spaces (`%20`).
 Every count, list and entity pane then reads only those graphs. It stays fast as long as the graphs you give are small, however large the store. 
-
-To copy the graphs as a VoID description, click the copy icon beside the status line.
 
 #### Opsis with Sparqlaske
 
-Sparqlaske (to be released in October 2026) is a separate component that sits between Opsis and the SPARQL endpoint. It reads the RDF store once and builds an index of its classes and labels. It then answers the counts, lists and searches of Opsis from that index, and passes every other query directly to the endpoint. You give Sparqlaske the endpoint of the store when you start it, and Opsis the address of Sparqlaske as its endpoint. You can then browse graphs as large as Wikidata.
+Sparqlaske (to be released in February 2027) is a separate component that sits between Opsis and the SPARQL endpoint. It reads the RDF store once and builds an index of its classes and labels. It then answers the counts, lists and searches of Opsis from that index, and passes every other query directly to the endpoint. You give Sparqlaske the endpoint of the store when you start it, and Opsis the address of Sparqlaske as its endpoint. You can then browse graphs as large as Wikidata.
 
 In both cases, add `&dates=off` to leave out the date column and the date sort. 
 
@@ -81,8 +74,7 @@ In both cases, add `&dates=off` to leave out the date column and the date sort.
 
 ## Roadmap
 
-- Specific features when browsing SKOS vocabularies
-- Larger graphs
+- Browsing larger graphs
 - Back and forward through stacked panes with the browser's history.
 - Keyboard navigation between panes.
 

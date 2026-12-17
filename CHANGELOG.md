@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] – 2026-12-17
+
 ### Added
 
 - Opsis on mobile
@@ -18,15 +20,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   schemes, then a scheme's concepts as a tree
 - `?lang=` for the language of the SKOS view's labels
 - `scheme=` in the link, to open the SKOS view on one scheme
+- A switch beside **Class** to leave subclasses out of the counts and lists
+- `cfg:includeSubclasses` in the settings, for a graph's default
 
 ### Changed
 
-- **copy as VoID** is now a copy icon beside the status line
 - The search box now specifies what it searches
 - If you search with a class or graph selected, the class and graph counts no
   longer change
 - The entity list's heading now shows the search
 - An entity with no `rdfs:label` is now headed by its `skos:prefLabel`
+- Literals that are http(s) IRIs now open like IRIs
 
 ### Fixed
 

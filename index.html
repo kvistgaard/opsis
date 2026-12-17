@@ -91,6 +91,10 @@
                 color:inherit; opacity:0; line-height:1; vertical-align:-1px; }
   h2:hover button.seek, button.seek:focus-visible { opacity:.7; }
   button.seek.on, button.seek:hover { opacity:1; color:var(--accent); }
+  button.subs { border:0; background:none; padding:0 2px; margin-left:4px; cursor:pointer;
+                color:inherit; opacity:.85; line-height:1; vertical-align:-2px; }
+  button.subs:hover, button.subs:focus-visible { opacity:1; color:var(--accent); }
+  button.subs[aria-pressed="false"] .kids { opacity:.3; }
   button.pin { border:0; background:none; padding:0; cursor:pointer; color:inherit;
                opacity:0; line-height:1; align-self:center; }
   .facet:hover button.pin, button.pin:focus-visible { opacity:.7; }
@@ -132,6 +136,9 @@
   button.copy { border:0; background:none; padding:0 2px; margin-left:3px; cursor:pointer;
                 color:var(--muted); font-size:11px; line-height:1; vertical-align:-1px; }
   button.copy:hover, button.copy.done { color:var(--accent); }
+  a.menu { color:var(--muted); text-decoration:none; font-size:12px; font-weight:bold; margin-left:4px; }
+  a.menu:hover { color:var(--accent); }
+  body:not(.menu-on) a.menu { display:none; }
   a.app { color:var(--muted); text-decoration:none; font-size:11px; margin-left:4px;
           padding:0 4px; border:1px solid var(--line); border-radius:3px; }
   a.app:hover { color:var(--accent); border-color:var(--accent); }
@@ -199,7 +206,7 @@
     #ep, #catlink, #skosbtn { order:5; }
     #panes, #voidcopy { display:none; }
     body { font-size:15px; }
-    h2, .facet .ns, a.lst, a.ext, a.app { font-size:12px; }
+    h2, .facet .ns, a.lst, a.ext, a.app, a.menu { font-size:12px; }
     #status, .facet .n, .row .t, .t, .row .d, .kv .k, button.clear, #catlink, #ep, code { font-size:13px; }
     .ehead { font-size:17px; }
     button.copy svg, button.pin svg, button.seek svg { width:13px; height:13px; }
@@ -229,8 +236,9 @@
     button.pin { opacity:.35; padding:6px; margin:-6px; }
     .facet.pinned button.pin { opacity:.6; }
     button.seek { opacity:.35; padding:6px; margin:-6px 0; }
+    button.subs { padding:6px; margin:-6px 0; }
     button.copy { padding:6px; margin-top:-6px; margin-bottom:-6px; }
-    a.ext { padding:6px 4px; }
+    a.ext, a.menu { padding:6px 4px; }
     #detail table, #detail tbody, #detail tr, #detail td { display:block; width:auto; }
     #detail td.p { white-space:normal; border-bottom:0; padding:7px 6px 0;
                    color:var(--muted); font-size:13px; }
@@ -276,7 +284,7 @@
   </div>
 </main>
 <a id="version" href="https://github.com/kvistgaard/opsis/blob/main/CHANGELOG.md" target="_blank"
-   rel="noopener" title="Opsis 0.3.0 with changes not yet released, built 2026-10-05 17:50, page 2e7c667">v0.3.0+ · 2026-10-05 17:50</a>
+   rel="noopener" title="Opsis 0.3.0 with changes not yet released, built 2026-12-10 08:26, page fa96c90">v0.3.0+ · 2026-12-10 08:26</a>
 <script>
 const REMEMBERED = 'opsis-endpoint';
 const remember = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -437,7 +445,7 @@ function loadSettings() {
   if (settingsLoaded) return Promise.resolve();
   if (!settingsInFlight) {
     settingsInFlight = Promise.all([loadPrefixes(), loadOpenRules(),
-                                    loadEndpoints(), loadCatalogue(), loadPins()])
+                                    loadEndpoints(), loadCatalogue(), loadPins(), loadMenu()])
       .then(ok => { settingsLoaded = ok.every(Boolean); })
       .finally(() => { settingsInFlight = null; });
   }
@@ -472,21 +480,32 @@ const samePins = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]
 function setPins(list) { ownPins = list; remember(PINS, JSON.stringify(list)); }
 function resetPins() { ownPins = null; forget(PINS); }
 
+const SUBS = `opsis-subclasses ${ENDPOINT}`;
+const onOff = v => v === 'on' ? true : v === 'off' ? false : null;
+let storeSubs = true;
+let ownSubs = onOff(new URLSearchParams(location.search).get('subclasses')) ?? onOff(recall(SUBS));
+const withSubs = () => ownSubs ?? storeSubs;
+
 async function loadPins() {
   try {
     const rows = await sparql(`PREFIX cfg: <https://kvistgaard.github.io/config#>
       PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-      SELECT ?config ?list ?c (COUNT(?mid) AS ?pos) WHERE {
+      SELECT ?config ?list ?c (COUNT(?mid) AS ?pos) (SAMPLE(?sub) AS ?subs) WHERE {
         ?config a cfg:Configuration ; cfg:pinnedClasses ?list .
         ?list rdf:rest* ?mid . ?mid rdf:rest* ?cell . ?cell rdf:first ?c .
+        OPTIONAL { ?subConfig a cfg:Configuration ; cfg:includeSubclasses ?sub }
       } GROUP BY ?config ?list ?cell ?c ORDER BY ?config ?list ?pos`);
     const first = rows.length ? rows[0].list.value : null;
     storePins = [...new Set(rows.filter(b => b.list.value === first).map(b => b.c.value))]
       .filter(iriSafe);
-    const cfg = rows.length ? rows[0].config
-      : (await sparql(`SELECT ?config WHERE {
-          ?config a <https://kvistgaard.github.io/config#Configuration> } LIMIT 1`))[0]?.config;
+    const found = rows.length ? rows[0]
+      : (await sparql(`PREFIX cfg: <https://kvistgaard.github.io/config#>
+          SELECT ?config ?subs WHERE {
+          ?config a cfg:Configuration
+          OPTIONAL { ?subConfig a cfg:Configuration ; cfg:includeSubclasses ?subs } } LIMIT 1`))[0];
+    const cfg = found?.config;
     storeConfig = cfg && cfg.type === 'uri' ? cfg.value : null;
+    storeSubs = !(found?.subs && /^(false|0)$/.test(found.subs.value));
     if (ownPins && samePins(ownPins, storePins)) resetPins();
     return true;
   } catch (e) { return false; }
@@ -605,7 +624,9 @@ async function sparql(query, again = false) {
 function filters(except, bound = false) {
   const out = [];
   if (state.cls && except !== 'cls') {
-    out.push(GIVEN_GRAPHS.length
+    out.push(!withSubs()
+      ? (GIVEN_GRAPHS.length ? inGiven('gType', `?s a <${state.cls}>`) : `?s a <${state.cls}> .`)
+      : GIVEN_GRAPHS.length
       ? `?leaf rdfs:subClassOf* <${state.cls}> .\n  ${inGiven('gType', '?s a ?leaf')}`
       : `?s a/rdfs:subClassOf* <${state.cls}> .`);
   }
@@ -646,7 +667,10 @@ async function loadFacets(current) {
     }
     return rows;
   };
-  const typed = GIVEN_GRAPHS.length ? inGiven('gType', '?s a ?leaf') : '?s a ?leaf .';
+  const typed = !withSubs()
+    ? (GIVEN_GRAPHS.length ? inGiven('gType', '?s a ?c') : '?s a ?c .')
+    : (GIVEN_GRAPHS.length ? inGiven('gType', '?s a ?leaf') : '?s a ?leaf .') + `
+          ?leaf rdfs:subClassOf* ?c .`;
   const graphMembership = otherFilters => GIVEN_GRAPHS.length && otherFilters
     ? `${GRAPH_VALUES}FILTER EXISTS { GRAPH ?g { ?s ?gp ?go } }`
     : `${GRAPH_VALUES}GRAPH ?g { ?s ?gp ?go }`;
@@ -655,7 +679,6 @@ async function loadFacets(current) {
       { SELECT ?c (COUNT(DISTINCT ?s) AS ?n) WHERE {
           ${filters('cls', true)}
           ${typed}
-          ?leaf rdfs:subClassOf* ?c .
           FILTER(isIRI(?c) && isIRI(?s))
         } GROUP BY ?c ORDER BY DESC(?n) ${allClasses ? '' : `LIMIT ${CLASS_CAP + 1}`} }
       OPTIONAL { ?c rdfs:label ?l }
@@ -674,7 +697,6 @@ async function loadFacets(current) {
           VALUES ?c { ${pins.map(c => `<${c}>`).join(' ')} }
           ${filters('cls', true)}
           ${typed}
-          ?leaf rdfs:subClassOf* ?c .
           FILTER(isIRI(?s))
         } GROUP BY ?c } }
       OPTIONAL { ?c rdfs:label ?l }
@@ -718,7 +740,7 @@ function renderFacets() {
     }).join('');
   };
   const section = (key, title, body, show = shown(key)) => !show ? '' :
-    `<h2>${title}${seekButton(key)} ${state[key] ? `<button class="clear" data-clear="${key}">clear</button>` : ''}</h2>` + body +
+    `<h2>${title}${seekButton(key)}${key === 'cls' ? subsButton() : ''} ${state[key] ? `<button class="clear" data-clear="${key}">clear</button>` : ''}</h2>` + body +
     (key === target && sought && !found[key]
       ? `<p class="t">No ${title.toLowerCase()} matches “${esc(sectionFilter[key])}”.</p>` : '');
   const clsName = b => b.label ? b.label.value : localName(b.c.value);
@@ -804,15 +826,42 @@ function appLink(iri) {
   return null;
 }
 
+let menuRoute = false, menuTemplate = null;
+const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/i;
+async function loadMenu() {
+  let at = null, link = null, enabled = false;
+  try {
+    enabled = (await sparql(`PREFIX cfg: <https://kvistgaard.github.io/config#>
+      SELECT ?on WHERE { ?c a cfg:Configuration ; cfg:affordances ?on } LIMIT 5`))
+      .some(b => /^(true|1)$/.test(b.on.value));
+  } catch (e) {}
+  try { at = new URL(ENDPOINT, location.href); } catch (e) {}
+  if (enabled && at && /^https?:$/.test(at.protocol) && LOOPBACK.test(at.hostname)) {
+    try {
+      const r = await fetch(new URL('/menu', at), {headers: {'Accept': 'application/json'}, cache: 'no-store'});
+      if (r.ok) { menuRoute = true; link = (await r.json()).link; }
+    } catch (e) {}
+  }
+  menuTemplate = typeof link === 'string' && link.includes('{URI}') && /^[a-z][a-z0-9+.-]*:/i.test(link)
+    && !BAD_SCHEME.test(link) && !/^(https?|file):/i.test(link) ? link : null;
+  document.body.classList.toggle('menu-on', !!menuTemplate);
+  return true;
+}
+addEventListener('focus', () => { if (menuRoute) loadMenu(); });
+const menuHref = iri => menuTemplate ? menuTemplate.split('{URI}').join(encodeURIComponent(iri)) : '#';
+const menuLink = iri => menuRoute && /^(https?:\/\/|file:)/i.test(iri)
+  ? ` <a class="menu" href="${esc(menuHref(iri))}" data-menu="${esc(iri)}"
+         title="Actions for ${esc(iri)}">⋮</a>` : '';
+
 const followLink = iri => {
   const app = appLink(iri);
   const appHtml = app
     ? ` <a class="app" href="${esc(app.url)}"
              title="Open ${esc(iri)} in ${esc(app.label)}">${esc(app.label)}</a>`
     : '';
-  if (!followable(iri)) return appHtml;
+  if (!followable(iri)) return appHtml + menuLink(iri);
   return ` <a class="ext" href="${esc(iri)}" target="_blank" rel="noopener"
-              title="Open ${esc(iri)} in a new tab">↗</a>` + appHtml;
+              title="Open ${esc(iri)} in a new tab">↗</a>` + appHtml + menuLink(iri);
 };
 
 const COPY_ICON = '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" fill="none" ' +
@@ -1030,9 +1079,10 @@ async function loadDetail(iri, pane) {
     return `<a href="#" data-iri="${esc(v)}" title="${esc(v)}">${esc(label || short(v))}</a>`
       + followLink(v);
   };
+  const literalCell = v => /^https?:\/\/[^\s\x00-\x1f<>"{}|^`\\]+$/i.test(v) ? iriLink(v, v) : esc(v);
   const innerHtml = rows => rows.map(r => {
     const k = esc(r.p2label ? r.p2label.value : localName(r.p2.value));
-    let v = r.o2.type === 'uri' ? iriLink(r.o2.value, r.o2label && r.o2label.value) : esc(r.o2.value);
+    let v = r.o2.type === 'uri' ? iriLink(r.o2.value, r.o2label && r.o2label.value) : literalCell(r.o2.value);
     if (r.p2.value === 'http://rdfs.org/ns/void#class' && r.o2.type === 'uri')
       v += `<a href="#" class="lst" data-cls="${esc(r.o2.value)}" title="List every entity of this class">list</a>`;
     return `<span class="kv"><span class="k">${k}</span>${v}</span>`;
@@ -1041,7 +1091,7 @@ async function loadDetail(iri, pane) {
     ? iriLink(r.o.value, r.olabel && r.olabel.value)
     : r.o.type === 'bnode'
       ? (r.inner.length ? innerHtml(r.inner) : '<span class="t">[blank node]</span>')
-      : esc(r.o.value);
+      : literalCell(r.o.value);
   const prefs = facts.filter(r => r.p.value === SKOS_NS + 'prefLabel');
   const labelRow = facts.find(r => r.p.value === 'http://www.w3.org/2000/01/rdf-schema#label') ||
     LANGS.map(l => prefs.find(r => (r.o['xml:lang'] || '').toLowerCase().split('-')[0] === l)).find(Boolean) ||
@@ -1097,6 +1147,12 @@ function connectedText(scan = '') {
 }
 
 document.addEventListener('click', e => {
+  const menu = e.target.closest('a.menu');
+  if (menu) {
+    if (menuTemplate) menu.href = menuHref(menu.dataset.menu);
+    else e.preventDefault();
+    return;
+  }
   if (e.target.closest('a.ext, a.app, a.opens')) return;
   const copy = e.target.closest('button.copy');
   if (copy) {
@@ -1124,6 +1180,7 @@ document.addEventListener('click', e => {
   if (clear) { state[clear.dataset.clear] = null; selectionChanged(); renderFacets(); refresh(); return; }
   const seek = e.target.closest('button.seek');
   if (seek) { setTarget(seek.dataset.seek); qEl.focus(); return; }
+  if (e.target.closest('button.subs')) { setSubs(!withSubs()); return; }
   if (e.target.id === 'catlink') { if (CATALOGUE) openEntity(CATALOGUE, null); return; }
   if (e.target.id === 'panes') { setStacked(!stacked); return; }
   if (e.target.id === 'skosbtn') { setSkos(!sk.on); return; }
@@ -1306,6 +1363,23 @@ const lit = key => key === target &&
   (key !== 'list' || (sk.on ? !!sk.scheme : !!(state.cls || state.graph)));
 const seekButton = key => `<button class="seek${lit(key) ? ' on' : ''}" data-seek="${key}" ` +
   `title="Search ${SEEK_NAMES[key]}" aria-label="Search ${SEEK_NAMES[key]}">${SEEK_ICON}</button>`;
+
+const SUBS_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" ' +
+  'stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="3" r="2.6" fill="currentColor" stroke="none"/>' +
+  '<g class="kids"><path d="M8 5.5V8.25M3.25 11V8.25H12.75V11"/>' +
+  '<circle cx="3.25" cy="13" r="2.6" fill="currentColor" stroke="none"/>' +
+  '<circle cx="12.75" cy="13" r="2.6" fill="currentColor" stroke="none"/></g></svg>';
+const subsButton = () => {
+  const tip = withSubs() ? 'Subclasses are counted: a class includes the instances of its subclasses. Click to count direct instances only'
+                         : 'Subclasses are not counted: a class shows its direct instances only. Click to include the instances of its subclasses';
+  return `<button class="subs" aria-pressed="${withSubs()}" title="${tip}" aria-label="${tip}">${SUBS_ICON}</button>`;
+};
+function setSubs(on) {
+  ownSubs = on === storeSubs ? null : on;
+  if (ownSubs === null) forget(SUBS); else remember(SUBS, on ? 'on' : 'off');
+  syncUrl();
+  refresh().catch(fail);
+}
 
 function searchPrompt() {
   qEl.placeholder = `Search ${target === 'cls' ? 'classes' : target === 'graph' ? 'graphs'
@@ -1876,6 +1950,8 @@ function syncUrl() {
   for (const p of panes()) params.append('open', p.dataset.iri);
   if (stacked) params.set('panes', 'stacked');
   else params.delete('panes');
+  if (ownSubs === null) params.delete('subclasses');
+  else params.set('subclasses', ownSubs ? 'on' : 'off');
   if (sk.on) params.set('view', 'skos');
   else params.delete('view');
   if (sk.on && sk.scheme) params.set('scheme', sk.scheme.iri);
